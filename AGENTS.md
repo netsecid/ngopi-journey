@@ -46,6 +46,12 @@ lives on-device in IndexedDB.
 - **Analytics**: `app/layout.tsx` renders `<Analytics />` from
   `@vercel/analytics/next`. Reports anonymous page views on Vercel deployments
   only; never pass journal/local data to it.
+- **Themes**: adding one means a complete `[data-theme]` token block in
+  `app/globals.css` plus a `lib/themes.ts` entry. `--sans-font`,
+  `--highlight`, and `--highlight-soft` are defined once in `:root` (defaulting
+  to DM Sans / accent) and overridden per theme — e.g. Flow sets Poppins/Inter
+  (`--font-poppins`/`--font-inter`, loaded in `app/layout.tsx`) and the yellow
+  `--highlight` pair. Components can use `bg-highlight`/`bg-highlight-soft`.
 
 ## Commands
 
@@ -59,6 +65,11 @@ lives on-device in IndexedDB.
 - `BrewEntry.method` is method-agnostic. Pour-over = guided calculator in
   Recipes; espresso/moka/etc. are recording-only (method-specific fields like
   `yieldMl`/`pressureBar`).
+- Brew logging is **two steps**: the detail sheet (method/bean/recipe/amounts),
+  then a **taste review** sheet (acidity/sweetness/body 1–5, flavor tags,
+  rating, notes). Taste is stored as optional `acidity`/`sweetness`/`body` on
+  the entry (`intensity` was removed). The suggestion card uses
+  `recommendTaste` in `lib/data/selectors.ts`.
 - Remaining bean grams = `bean.grams − sum(brew.doseGrams where beanId matches)`.
 - Budget thresholds default to `[75, 90, 100]`; nudges appear on Home/Budget when
   `pct >= threshold`. Notifications fire once per threshold per period.

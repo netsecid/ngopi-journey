@@ -4,7 +4,8 @@ export type ThemeId =
   | "paper"
   | "espresso"
   | "single-origin"
-  | "cupping-lab";
+  | "cupping-lab"
+  | "flow";
 
 export interface ThemeOption {
   id: ThemeId;
@@ -60,6 +61,13 @@ export const THEMES: readonly ThemeOption[] = [
     swatches: ["#f3f5f7", "#0f172a", "#0f766e"],
     themeColor: "#f3f5f7",
   },
+  {
+    id: "flow",
+    name: "Flow",
+    description: "Crisp & highlighted",
+    swatches: ["#ffffff", "#121212", "#c48c6c"],
+    themeColor: "#ffffff",
+  },
 ];
 
 const THEME_COLORS: Record<Exclude<ThemeId, "auto">, string> = {
@@ -68,6 +76,7 @@ const THEME_COLORS: Record<Exclude<ThemeId, "auto">, string> = {
   espresso: "#141110",
   "single-origin": "#f2ebdd",
   "cupping-lab": "#f3f5f7",
+  flow: "#ffffff",
 };
 
 export function isThemeId(value: string | null | undefined): value is ThemeId {

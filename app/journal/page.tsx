@@ -208,8 +208,14 @@ export default function JournalPage() {
                   {detail.pressureBar && (
                     <Row label="Pressure" value={`${detail.pressureBar} bar`} />
                   )}
-                  {detail.intensity && (
-                    <Row label="Intensity" value={`${detail.intensity}/5`} />
+                  {detail.acidity != null && (
+                    <Row label="Acidity" value={`${detail.acidity}/5`} />
+                  )}
+                  {detail.sweetness != null && (
+                    <Row label="Sweetness" value={`${detail.sweetness}/5`} />
+                  )}
+                  {detail.body != null && (
+                    <Row label="Body" value={`${detail.body}/5`} />
                   )}
                 </>
               )}

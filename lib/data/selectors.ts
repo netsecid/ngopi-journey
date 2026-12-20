@@ -380,3 +380,78 @@ export function computeWrapStats(
 export function methodLabel(method: BrewMethod): string {
   return method;
 }
+
+// ─── Taste recommendation ───────────────────────────────────────────────────
+
+export interface TasteRecommendation {
+  title: string;
+  detail: string;
+}
+
+/**
+ * Rule-based recommendation from acidity / sweetness / body (each 1–5).
+ * Missing axes are treated as neutral (3). Returns null when nothing is set.
+ */
+export function recommendTaste(scales: {
+  acidity?: number;
+  sweetness?: number;
+  body?: number;
+}): TasteRecommendation | null {
+  const { acidity, sweetness, body } = scales;
+  if (acidity == null && sweetness == null && body == null) return null;
+
+  const a = acidity ?? 3;
+  const s = sweetness ?? 3;
+  const b = body ?? 3;
+
+  const max = Math.max(a, s, b);
+  const min = Math.min(a, s, b);
+
+  if (max - min <= 1) {
+    return {
+      title: "Beautifully balanced",
+      detail:
+        "Acidity, sweetness, and body are in harmony. Enjoy it as-is — changes are a matter of taste.",
+    };
+  }
+  if (a >= 4 && a - s >= 2) {
+    return {
+      title: "Bright & lively",
+      detail:
+        "High acidity with less sweetness. Try a slightly finer grind or a higher ratio to round out the brightness.",
+    };
+  }
+  if (a <= 2 && b >= 4) {
+    return {
+      title: "Mellow & full",
+      detail:
+        "Low acidity with a heavy body. A coarser grind or lower brew temperature can add clarity.",
+    };
+  }
+  if (s >= 4 && s - a >= 2) {
+    return {
+      title: "Sweet spot",
+      detail:
+        "Lovely sweetness. A touch coarser — or a cooler pour — could brighten the acidity.",
+    };
+  }
+  if (b <= 2 && (a >= 4 || s >= 4)) {
+    return {
+      title: "Light & airy",
+      detail:
+        "Thin body with a lively cup. A longer ratio or a finer grind can add more texture.",
+    };
+  }
+  if (b >= 4 && a >= 4) {
+    return {
+      title: "Big & vibrant",
+      detail:
+        "Intense and full-bodied. Lower the dose or coarsen slightly to soften the cup.",
+    };
+  }
+  return {
+    title: "Well-rounded",
+    detail:
+      "A pleasing cup overall. Try nudging one variable at a time to find your sweet spot.",
+  };
+}

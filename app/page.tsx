@@ -25,6 +25,7 @@ const TILES: { href: string; label: string; icon: IconName }[] = [
   { href: "/recipes", label: "Recipes", icon: "recipes" },
   { href: "/budget", label: "Budget", icon: "budget" },
   { href: "/gear", label: "Gear", icon: "gear" },
+  { href: "/guide", label: "Guide", icon: "guide" },
   { href: "/wrap", label: "Wrap", icon: "wrap" },
 ];
 

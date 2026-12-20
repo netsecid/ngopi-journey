@@ -12,14 +12,19 @@ gear, a coffee budget, and a monthly/yearly **Wrap**.
 - **Beans / Cafe Hop / Gear** — purchase & visit tracking with costs, ratings,
   notes, optional compressed thumbnail images, and live remaining-grams for beans.
 - **Brew** — method selector (Pour-over, Espresso, Moka pot, French press,
-  AeroPress, Other); pick a bean (deducts grams), recipe, taste-wheel tags,
-  intensity, rating, notes.
+  AeroPress, Other); pick a bean (deducts grams) and recipe, then a seamless
+  taste review — acidity / sweetness / body (1–5), flavor tags, rating, notes —
+  with a live suggestion for your next brew.
 - **Recipes** — seduhmanual's pour-over calculator + timer, curated built-in
   methods, and your own saved recipes with **share cards** (PNG download / Web Share).
 - **Budget** — monthly or weekly limit with thresholds (75/90/100%), in-app
   nudges, breakdown by category, and browser alerts while the app is open.
 - **Wrap** — monthly/yearly review (spend, brews, cafes, cities, flavors,
   highlights, budget vs actual) with a shareable canvas card.
+- **Guide** — brewing basics, a tasting guide, recipes & calculator help, and
+  an about/FAQ.
+- **Themes** — six palettes plus a new **Flow** theme (Poppins/Inter, warm tan
+  accent, highlighter yellow) inspired by Flo Recipes.
 - **Settings** — per-user currency (IDR default), full JSON backup export/import,
   load sample journey, clear all data, theme picker in every header.
 - All data persists on-device in IndexedDB — no account, no server, no tracking.
@@ -50,6 +55,7 @@ gear, a coffee budget, and a monthly/yearly **Wrap**.
 - `app/page.tsx` — Home.
 - `app/journal|beans|cafe|brew|gear|budget|wrap|settings/page.tsx` — feature screens.
 - `app/recipes/page.tsx` + `app/recipes/calculator/page.tsx` — Recipes.
+- `app/guide/page.tsx` — static brew/tasting guides + about/FAQ.
 - `components/DataProvider.tsx` — loads/saves IndexedDB; announces budget
   thresholds; exposes `storageError`.
 - `lib/db.ts` — dependency-free IndexedDB wrapper (`ngopi`: `entries`, `recipes`, `kv`).

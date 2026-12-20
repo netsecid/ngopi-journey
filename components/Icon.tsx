@@ -8,6 +8,7 @@ export type IconName =
   | "recipes"
   | "budget"
   | "gear"
+  | "guide"
   | "wrap"
   | "settings"
   | "plus"
@@ -97,6 +98,12 @@ const paths: Record<IconName, React.ReactNode> = {
     <>
       <path d="M12 3 4 7v10l8 4 8-4V7l-8-4Z" />
       <path d="M4 7l8 4 8-4M12 11v10" />
+    </>
+  ),
+  guide: (
+    <>
+      <path d="M12 6c-1.6-1.4-3.9-1.8-7-1.5v13c3.1-.3 5.4.1 7 1.5 1.6-1.4 3.9-1.8 7-1.5v-13c-3.1-.3-5.4.1-7 1.5Z" />
+      <path d="M12 6v13" />
     </>
   ),
   wrap: (

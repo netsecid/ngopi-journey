@@ -15,6 +15,7 @@ import {
   inputClass,
   labelClass,
   primaryButtonClass,
+  secondaryButtonClass,
   selectClass,
   textareaClass,
 } from "@/components/formStyles";
@@ -27,6 +28,7 @@ import {
 } from "@/lib/data/types";
 import type { GrindSize } from "@/lib/types";
 import {
+  recommendTaste,
   remainingGrams,
   sortEntriesDesc,
 } from "@/lib/data/selectors";
@@ -58,6 +60,8 @@ export default function BrewPage() {
   } = useData();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editing, setEditing] = useState<BrewEntry | null>(null);
+  const [tasteOpen, setTasteOpen] = useState(false);
+  const [tasting, setTasting] = useState<BrewEntry | null>(null);
 
   const brews = useMemo(
     () =>
@@ -79,7 +83,9 @@ export default function BrewPage() {
   );
 
   const avgRating = useMemo(() => {
-    const rated = brews.filter((b) => typeof b.rating === "number" && b.rating > 0);
+    const rated = brews.filter(
+      (b) => typeof b.rating === "number" && b.rating > 0
+    );
     if (rated.length === 0) return null;
     return rated.reduce((sum, b) => sum + (b.rating ?? 0), 0) / rated.length;
   }, [brews]);
@@ -106,11 +112,26 @@ export default function BrewPage() {
     setEditing(brew);
     setSheetOpen(true);
   };
+
+  // Detail saved → move to the taste step.
   const handleSave = (entry: BrewEntry) => {
     if (editing) updateEntry(entry);
     else addEntry(entry);
     setSheetOpen(false);
     setEditing(null);
+    setTasting(entry);
+    setTasteOpen(true);
+  };
+
+  const handleSaveTaste = (entry: BrewEntry) => {
+    updateEntry(entry);
+    setTasteOpen(false);
+    setTasting(null);
+  };
+
+  const handleSkipTaste = () => {
+    setTasteOpen(false);
+    setTasting(null);
   };
 
   return (
@@ -144,9 +165,11 @@ export default function BrewPage() {
       {brews.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-line px-5 py-12 text-center">
           <Icon name="brew" size={32} className="mx-auto text-accent" />
-          <p className="mt-3 text-sm font-semibold text-ink">No brews logged yet.</p>
+          <p className="mt-3 text-sm font-semibold text-ink">
+            No brews logged yet.
+          </p>
           <p className="mt-1 text-xs text-ink-subtle">
-            Pick a bean, a recipe, and record how it tasted.
+            Pick a bean and a recipe, then rate how it tasted.
           </p>
           <button
             type="button"
@@ -168,11 +191,12 @@ export default function BrewPage() {
         </div>
       )}
 
+      {/* Step 1 — brew details */}
       <BottomSheet
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
         title={editing ? "Edit brew" : "Log a brew"}
-        subtitle="Method, bean, recipe, and how it tasted."
+        subtitle="Method, bean, recipe, and amounts."
       >
         <BrewSessionForm
           key={editing?.id ?? "new"}
@@ -191,6 +215,23 @@ export default function BrewPage() {
               : undefined
           }
         />
+      </BottomSheet>
+
+      {/* Step 2 — taste review */}
+      <BottomSheet
+        open={tasteOpen}
+        onClose={handleSkipTaste}
+        title="How did it taste?"
+        subtitle="Rate acidity, sweetness & body for a suggestion."
+      >
+        {tasting && (
+          <TasteForm
+            key={tasting.id}
+            brew={tasting}
+            onSave={handleSaveTaste}
+            onSkip={handleSkipTaste}
+          />
+        )}
       </BottomSheet>
 
       <AppFooter />
@@ -213,7 +254,9 @@ function BrewSessionForm({
   onSave: (entry: BrewEntry) => void;
   onDelete?: () => void;
 }) {
-  const [method, setMethod] = useState<BrewMethod>(initial?.method ?? "Pour-over");
+  const [method, setMethod] = useState<BrewMethod>(
+    initial?.method ?? "Pour-over"
+  );
   const [beanId, setBeanId] = useState(initial?.beanId ?? "");
   const [recipeId, setRecipeId] = useState(initial?.recipeId ?? "");
   const [recipeName, setRecipeName] = useState(initial?.recipeName ?? "");
@@ -221,12 +264,10 @@ function BrewSessionForm({
   const [waterMl, setWaterMl] = useState(initial?.waterMl ?? 225);
   const [yieldMl, setYieldMl] = useState(initial?.yieldMl ?? 36);
   const [timeSeconds, setTimeSeconds] = useState(initial?.timeSeconds ?? 0);
-  const [grindSize, setGrindSize] = useState<string>(initial?.grindSize ?? "Medium");
+  const [grindSize, setGrindSize] = useState<string>(
+    initial?.grindSize ?? "Medium"
+  );
   const [pressureBar, setPressureBar] = useState(initial?.pressureBar ?? 9);
-  const [flavorTags, setFlavorTags] = useState<string[]>(initial?.flavorTags ?? []);
-  const [intensity, setIntensity] = useState(initial?.intensity ?? 0);
-  const [rating, setRating] = useState(initial?.rating ?? 0);
-  const [notes, setNotes] = useState(initial?.notes ?? "");
   const [date, setDate] = useState(
     initial ? dateInputFromIso(initial.createdAt) : todayDateInput()
   );
@@ -237,16 +278,11 @@ function BrewSessionForm({
   const remainingAfter = (() => {
     if (!beanId) return null;
     const current = remainingGrams(entries, beanId);
-    const alreadyCounted = initial?.type === "brew" && initial.beanId === beanId;
+    const alreadyCounted =
+      initial?.type === "brew" && initial.beanId === beanId;
     const after = alreadyCounted ? current : current - doseGrams;
     return Math.max(0, after);
   })();
-
-  const toggleFlavor = (tag: string) => {
-    setFlavorTags((current) =>
-      current.includes(tag) ? current.filter((t) => t !== tag) : [...current, tag]
-    );
-  };
 
   const submit = () => {
     if (!valid) return;
@@ -272,10 +308,13 @@ function BrewSessionForm({
       timeSeconds: timeSeconds > 0 ? timeSeconds : undefined,
       grindSize,
       ...(isEspresso ? { pressureBar } : {}),
-      flavorTags,
-      intensity: intensity > 0 ? intensity : undefined,
-      rating: rating > 0 ? rating : undefined,
-      notes: notes.trim() || undefined,
+      // Taste is filled in step 2; preserve it when editing details.
+      flavorTags: initial?.flavorTags ?? [],
+      acidity: initial?.acidity,
+      sweetness: initial?.sweetness,
+      body: initial?.body,
+      rating: initial?.rating,
+      notes: initial?.notes,
     };
     onSave(entry);
   };
@@ -497,9 +536,114 @@ function BrewSessionForm({
         />
       </div>
 
+      <div className="flex gap-2 pt-1">
+        <button type="submit" disabled={!valid} className={primaryButtonClass}>
+          {initial ? "Save changes" : "Continue to taste →"}
+        </button>
+        {onDelete && <DeleteButton onDelete={onDelete} className="shrink-0" />}
+      </div>
+    </form>
+  );
+}
+
+const TASTE_AXES: { key: "acidity" | "sweetness" | "body"; label: string; hint: string }[] = [
+  { key: "acidity", label: "Acidity", hint: "brightness" },
+  { key: "sweetness", label: "Sweetness", hint: "sugar & honey" },
+  { key: "body", label: "Body", hint: "mouthfeel" },
+];
+
+function TasteForm({
+  brew,
+  onSave,
+  onSkip,
+}: {
+  brew: BrewEntry;
+  onSave: (entry: BrewEntry) => void;
+  onSkip: () => void;
+}) {
+  const [acidity, setAcidity] = useState(brew.acidity ?? 0);
+  const [sweetness, setSweetness] = useState(brew.sweetness ?? 0);
+  const [body, setBody] = useState(brew.body ?? 0);
+  const [flavorTags, setFlavorTags] = useState<string[]>(brew.flavorTags ?? []);
+  const [rating, setRating] = useState(brew.rating ?? 0);
+  const [notes, setNotes] = useState(brew.notes ?? "");
+
+  const scales = { acidity, sweetness, body };
+  const values = {
+    acidity: acidity || undefined,
+    sweetness: sweetness || undefined,
+    body: body || undefined,
+  };
+  const recommendation = useMemo(() => recommendTaste(values), [acidity, sweetness, body]);
+
+  const toggleFlavor = (tag: string) => {
+    setFlavorTags((current) =>
+      current.includes(tag)
+        ? current.filter((t) => t !== tag)
+        : [...current, tag]
+    );
+  };
+
+  const submit = () => {
+    onSave({
+      ...brew,
+      acidity: acidity || undefined,
+      sweetness: sweetness || undefined,
+      body: body || undefined,
+      flavorTags,
+      rating: rating || undefined,
+      notes: notes.trim() || undefined,
+    });
+  };
+
+  return (
+    <form
+      className="space-y-5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        submit();
+      }}
+    >
+      {/* Acidity / Sweetness / Body */}
+      <div className="space-y-4">
+        {TASTE_AXES.map((axis) => (
+          <div key={axis.key}>
+            <div className="mb-1.5 flex items-baseline justify-between">
+              <span className="text-sm font-medium text-ink">{axis.label}</span>
+              <span className="text-[11px] text-ink-subtle">
+                {scales[axis.key] > 0 ? `${scales[axis.key]}/5` : axis.hint}
+              </span>
+            </div>
+            <div className="flex gap-2">
+              {[1, 2, 3, 4, 5].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() =>
+                    axis.key === "acidity"
+                      ? setAcidity(acidity === n ? 0 : n)
+                      : axis.key === "sweetness"
+                        ? setSweetness(sweetness === n ? 0 : n)
+                        : setBody(body === n ? 0 : n)
+                  }
+                  aria-pressed={scales[axis.key] === n}
+                  className={`flex-1 cursor-pointer rounded-xl border py-2.5 text-sm font-semibold transition-colors ${
+                    scales[axis.key] === n
+                      ? "border-accent bg-accent text-on-accent"
+                      : "border-line bg-surface text-ink-muted hover:border-accent hover:text-accent"
+                  }`}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+
       {/* Flavor tags */}
       <div>
-        <label className={labelClass}>Taste</label>
+        <label className={labelClass}>Flavors</label>
         <div className="space-y-2.5">
           {FLAVOR_GROUPS.map((group) => (
             <div key={group.name}>
@@ -522,28 +666,6 @@ function BrewSessionForm({
         </div>
       </div>
 
-      {/* Intensity */}
-      <div>
-        <label className={labelClass}>Intensity</label>
-        <div className="flex gap-2">
-          {[1, 2, 3, 4, 5].map((n) => (
-            <button
-              key={n}
-              type="button"
-              onClick={() => setIntensity(intensity === n ? 0 : n)}
-              aria-pressed={intensity === n}
-              className={`flex-1 cursor-pointer rounded-xl border py-2.5 text-sm font-semibold transition-colors ${
-                intensity === n
-                  ? "border-accent bg-accent text-on-accent"
-                  : "border-line bg-surface text-ink-muted hover:border-accent hover:text-accent"
-              }`}
-            >
-              {n}
-            </button>
-          ))}
-        </div>
-      </div>
-
       {/* Rating */}
       <div>
         <label className={labelClass}>Rating</label>
@@ -562,11 +684,40 @@ function BrewSessionForm({
         />
       </div>
 
+      {/* Recommendation */}
+      <div className="rounded-2xl border border-line bg-highlight-soft/60 p-3.5">
+        <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-ink-muted">
+          <Icon name="wrap" size={14} className="text-accent" />
+          Suggestion
+        </p>
+        {recommendation ? (
+          <>
+            <p className="font-display text-sm font-semibold text-ink">
+              {recommendation.title}
+            </p>
+            <p className="mt-0.5 text-xs leading-relaxed text-ink-muted">
+              {recommendation.detail}
+            </p>
+          </>
+        ) : (
+          <p className="text-xs leading-relaxed text-ink-muted">
+            Rate acidity, sweetness &amp; body to get a suggestion for your next
+            brew.
+          </p>
+        )}
+      </div>
+
       <div className="flex gap-2 pt-1">
-        <button type="submit" disabled={!valid} className={primaryButtonClass}>
-          {initial ? "Save changes" : "Log brew"}
+        <button type="submit" className={primaryButtonClass}>
+          Save taste
         </button>
-        {onDelete && <DeleteButton onDelete={onDelete} className="shrink-0" />}
+        <button
+          type="button"
+          onClick={onSkip}
+          className={secondaryButtonClass}
+        >
+          Skip
+        </button>
       </div>
     </form>
   );

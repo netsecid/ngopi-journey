@@ -75,8 +75,18 @@ export interface BrewEntry extends BaseEntry {
   pressureBar?: number;
   /** Taste wheel descriptors. */
   flavorTags: string[];
-  /** Taste intensity 1–5. */
-  intensity?: number;
+  /** Acidity 1–5. */
+  acidity?: number;
+  /** Sweetness 1–5. */
+  sweetness?: number;
+  /** Body (mouthfeel) 1–5. */
+  body?: number;
+}
+
+export interface TasteScales {
+  acidity?: number;
+  sweetness?: number;
+  body?: number;
 }
 
 export interface GearEntry extends BaseEntry {

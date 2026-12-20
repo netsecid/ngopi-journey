@@ -2,7 +2,7 @@
 
 @theme inline {
   --font-display: var(--display-font);
-  --font-sans: var(--font-dm-sans);
+  --font-sans: var(--sans-font);
 
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
@@ -18,6 +18,8 @@
   --color-on-accent: var(--on-accent);
   --color-success: var(--success);
   --color-on-success: var(--on-success);
+  --color-highlight: var(--highlight);
+  --color-highlight-soft: var(--highlight-soft);
 }
 
 /*
@@ -48,6 +50,9 @@
   --success: #2f6f53;
   --on-success: #ffffff;
   --display-font: var(--font-dm-sans);
+  --sans-font: var(--font-dm-sans);
+  --highlight: var(--accent);
+  --highlight-soft: var(--accent-soft);
 
   --phase-1: #b4552d;
   --phase-2: #2f6f53;
@@ -242,6 +247,44 @@
   --phase-8: #64748b;
 }
 
+/* Flow — crisp & highlighted (inspired by Flo Recipes) */
+[data-theme="flow"] {
+  color-scheme: light;
+
+  --canvas: #ffffff;
+  --surface: #ffffff;
+  --accent-soft: #f6f5f2;
+  --line: #e3e1dc;
+  --line-soft: #efede9;
+  --ink: #121212;
+  --on-ink: #ffffff;
+  --ink-muted: #696966;
+  --ink-subtle: #8c8a84;
+  --accent: #c48c6c;
+  --accent-strong: #a9714f;
+  --on-accent: #ffffff;
+  --success: #2f6f53;
+  --on-success: #ffffff;
+  --display-font: var(--font-poppins);
+  --sans-font: var(--font-inter);
+  --highlight: #ffdf3a;
+  --highlight-soft: #fff3ad;
+
+  --phase-1: #c48c6c;
+  --phase-2: #b8892e;
+  --phase-3: #5f7a4f;
+  --phase-4: #5a7d93;
+  --phase-5: #9c6b8c;
+  --phase-6: #8a6a44;
+  --phase-7: #b3573f;
+  --phase-8: #4f5e8c;
+}
+
+[data-theme="flow"] ::selection {
+  background: #ffdf3a;
+  color: #121212;
+}
+
 html {
   background-color: var(--canvas);
 }
@@ -249,7 +292,7 @@ html {
 body {
   background-color: var(--canvas);
   color: var(--ink);
-  font-family: var(--font-dm-sans), system-ui, sans-serif;
+  font-family: var(--sans-font), system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
