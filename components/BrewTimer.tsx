@@ -6,6 +6,8 @@ import { BrewStep } from "@/lib/types";
 interface BrewTimerProps {
   steps: BrewStep[];
   totalSeconds: number;
+  /** Fired once when the countdown reaches the end. */
+  onComplete?: () => void;
 }
 
 // One color per brew phase, defined per theme in globals.css.
@@ -28,7 +30,11 @@ function playBeep(ctx: AudioContext, freq = 880, duration = 0.15) {
   osc.stop(ctx.currentTime + duration);
 }
 
-export default function BrewTimer({ steps, totalSeconds }: BrewTimerProps) {
+export default function BrewTimer({
+  steps,
+  totalSeconds,
+  onComplete,
+}: BrewTimerProps) {
   const [elapsed, setElapsed] = useState(0);
   const [running, setRunning] = useState(false);
   const [done, setDone] = useState(false);
@@ -36,7 +42,16 @@ export default function BrewTimer({ steps, totalSeconds }: BrewTimerProps) {
   const audioCtxRef = useRef<AudioContext | null>(null);
   const lastStepRef = useRef<number>(-1);
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
+  const completedRef = useRef(false);
   const [wakeLockActive, setWakeLockActive] = useState(false);
+
+  // Fire onComplete exactly once when the timer finishes.
+  useEffect(() => {
+    if (done && !completedRef.current) {
+      completedRef.current = true;
+      onComplete?.();
+    }
+  }, [done, onComplete]);
 
   const tryBeep = useCallback((freq = 880, dur = 0.15) => {
     if (!audioCtxRef.current) return;
@@ -159,6 +174,7 @@ export default function BrewTimer({ steps, totalSeconds }: BrewTimerProps) {
     setDone(false);
     setElapsed(0);
     lastStepRef.current = -1;
+    completedRef.current = false;
   };
 
   const currentStepIdx = steps.findIndex(

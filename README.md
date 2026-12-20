@@ -11,18 +11,19 @@ gear, a coffee budget, and a monthly/yearly **Wrap**.
   one-tap "Edit in …" deep link to the owning feature.
 - **Beans / Cafe Hop / Gear** — purchase & visit tracking with costs, ratings,
   notes, optional compressed thumbnail images, and live remaining-grams for beans.
-- **Brew** — method selector (Pour-over, Espresso, Moka pot, French press,
-  AeroPress, Other); pick a bean (deducts grams) and recipe, then a seamless
-  taste review — acidity / sweetness / body (1–5), flavor tags, rating, notes —
-  with a live suggestion for your next brew.
-- **Recipes** — seduhmanual's pour-over calculator + timer, curated built-in
-  methods, and your own saved recipes with **share cards** (PNG download / Web Share).
+- **Brew** — the full experience: start a brew, run the timer/countdown
+  (step timer for pour-over, stopwatch for espresso & others), then rate how it
+  tasted — acidity / sweetness / body (1–5), flavor tags, rating, notes — with a
+  live suggestion. Or log a past cup without the timer.
+- **Recipes** — a recipe library: curated built-in methods (hidable & restorable),
+  and your own saved recipes with **share cards** (PNG download / Web Share).
+  Create recipes, then start a brew straight from one.
 - **Budget** — monthly or weekly limit with thresholds (75/90/100%), in-app
   nudges, breakdown by category, and browser alerts while the app is open.
 - **Wrap** — monthly/yearly review (spend, brews, cafes, cities, flavors,
   highlights, budget vs actual) with a shareable canvas card.
-- **Guide** — brewing basics, a tasting guide, recipes & calculator help, and
-  an about/FAQ.
+- **Guide** — brewing basics, a tasting guide, recipes & brewing help, and an
+  about/FAQ.
 - **Themes** — six palettes plus a new **Flow** theme (Poppins/Inter, warm tan
   accent, highlighter yellow) inspired by Flo Recipes.
 - **Settings** — per-user currency (IDR default), full JSON backup export/import,
@@ -54,7 +55,9 @@ gear, a coffee budget, and a monthly/yearly **Wrap**.
 
 - `app/page.tsx` — Home.
 - `app/journal|beans|cafe|brew|gear|budget|wrap|settings/page.tsx` — feature screens.
-- `app/recipes/page.tsx` + `app/recipes/calculator/page.tsx` — Recipes.
+- `app/recipes/page.tsx` — recipe library (built-ins + saved, hide/restore).
+- `app/recipes/new/page.tsx` — create a recipe (standard or experimental steps).
+- `app/recipes/calculator/page.tsx` — legacy redirect to `/brew`.
 - `app/guide/page.tsx` — static brew/tasting guides + about/FAQ.
 - `components/DataProvider.tsx` — loads/saves IndexedDB; announces budget
   thresholds; exposes `storageError`.

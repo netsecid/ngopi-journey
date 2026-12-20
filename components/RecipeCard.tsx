@@ -8,9 +8,11 @@ interface RecipeCardProps {
   onDelete?: (id: string) => void;
   onLoad: (recipe: SavedRecipe) => void;
   onShare?: (recipe: SavedRecipe) => void;
+  /** Hide a built-in recipe (shown only for built-ins). */
+  onHide?: (id: string) => void;
 }
 
-export default function RecipeCard({ recipe, onDelete, onLoad, onShare }: RecipeCardProps) {
+export default function RecipeCard({ recipe, onDelete, onLoad, onShare, onHide }: RecipeCardProps) {
   const [showNotes, setShowNotes] = useState(false);
 
   const date = recipe.createdAt
@@ -62,6 +64,16 @@ export default function RecipeCard({ recipe, onDelete, onLoad, onShare }: Recipe
               aria-label={`Delete ${recipe.name}`}
             >
               ✕
+            </button>
+          )}
+          {recipe.isBuiltIn && onHide && (
+            <button
+              onClick={() => onHide(recipe.id)}
+              className="flex h-7 items-center justify-center rounded-full px-2 text-[11px] font-medium text-ink-subtle transition-colors hover:bg-accent-soft hover:text-accent cursor-pointer"
+              aria-label={`Hide ${recipe.name}`}
+              title="Remove from this list"
+            >
+              Hide
             </button>
           )}
         </div>

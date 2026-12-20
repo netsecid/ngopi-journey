@@ -5,10 +5,12 @@ import { useData } from "@/components/DataProvider";
 import AppFooter from "@/components/AppFooter";
 import AppHeader from "@/components/AppHeader";
 import BottomSheet from "@/components/BottomSheet";
+import BrewTimer from "@/components/BrewTimer";
 import DeleteButton from "@/components/DeleteButton";
 import EntryCard from "@/components/EntryCard";
 import NumericInput from "@/components/NumericInput";
 import Stars from "@/components/Stars";
+import Stopwatch from "@/components/Stopwatch";
 import Icon from "@/components/Icon";
 import {
   chipClass,
@@ -26,14 +28,18 @@ import {
   type BrewEntry,
   type BrewMethod,
 } from "@/lib/data/types";
-import type { GrindSize } from "@/lib/types";
+import type { BrewStep, GrindSize, SavedRecipe } from "@/lib/types";
+import {
+  planFromRecipe,
+  planStandardV60,
+} from "@/lib/calculations";
 import {
   recommendTaste,
   remainingGrams,
   sortEntriesDesc,
 } from "@/lib/data/selectors";
 import { BUILTIN_RECIPES } from "@/lib/builtinRecipes";
-import type { SavedRecipe } from "@/lib/types";
+import { consumePendingLoad } from "@/lib/recipes";
 import {
   dateInputFromIso,
   formatSeconds,
@@ -50,18 +56,67 @@ const GRIND_SIZES: GrindSize[] = [
   "Coarse",
 ];
 
+type View = "list" | "setup" | "timer" | "done";
+
+type PendingBrew = {
+  method: BrewMethod;
+  beanId?: string;
+  recipeId?: string;
+  recipeName?: string;
+  doseGrams: number;
+  waterMl?: number;
+  yieldMl?: number;
+  ratio?: number;
+  grindSize?: string;
+  pressureBar?: number;
+  steps?: BrewStep[];
+  totalSeconds?: number;
+};
+
+function buildBase(pending: PendingBrew, elapsed: number): BrewEntry {
+  return {
+    id: crypto.randomUUID(),
+    type: "brew",
+    createdAt: new Date().toISOString(),
+    method: pending.method,
+    beanId: pending.beanId,
+    recipeId: pending.recipeId,
+    recipeName: pending.recipeName,
+    doseGrams: pending.doseGrams,
+    ...(pending.method === "Espresso"
+      ? { yieldMl: pending.yieldMl }
+      : { waterMl: pending.waterMl }),
+    ratio: pending.ratio,
+    timeSeconds: elapsed > 0 ? elapsed : undefined,
+    grindSize: pending.grindSize,
+    ...(pending.method === "Espresso" ? { pressureBar: pending.pressureBar } : {}),
+    flavorTags: [],
+  };
+}
+
 export default function BrewPage() {
   const {
     entries,
     recipes: userRecipes,
+    settings,
     addEntry,
     updateEntry,
     deleteEntry,
   } = useData();
+
+  const [view, setView] = useState<View>("list");
+  const [pendingRecipe, setPendingRecipe] = useState<SavedRecipe | null>(null);
+  const [pending, setPending] = useState<PendingBrew | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editing, setEditing] = useState<BrewEntry | null>(null);
   const [tasteOpen, setTasteOpen] = useState(false);
   const [tasting, setTasting] = useState<BrewEntry | null>(null);
+  const [tasteMode, setTasteMode] = useState<"create" | "update">("update");
+
+  const hiddenBuiltins = settings.hiddenBuiltinRecipeIds ?? [];
+  const builtins = BUILTIN_RECIPES.filter((r) => !hiddenBuiltins.includes(r.id));
 
   const brews = useMemo(
     () =>
@@ -77,10 +132,6 @@ export default function BrewPage() {
       ),
     [entries]
   );
-  const recipes = useMemo(
-    () => [...BUILTIN_RECIPES, ...userRecipes],
-    [userRecipes]
-  );
 
   const avgRating = useMemo(() => {
     const rated = brews.filter(
@@ -92,6 +143,15 @@ export default function BrewPage() {
 
   const methods = new Set(brews.map((b) => b.method)).size;
 
+  // Recipe handoff from Recipes / "Start a brew with this recipe".
+  useEffect(() => {
+    const recipe = consumePendingLoad();
+    if (recipe) {
+      setPendingRecipe(recipe);
+      setView("setup");
+    }
+  }, []);
+
   // Deep link from the Journal detail sheet: /brew?edit=<id>
   useEffect(() => {
     const editId = new URLSearchParams(window.location.search).get("edit");
@@ -100,9 +160,15 @@ export default function BrewPage() {
     if (target) {
       setEditing(target);
       setSheetOpen(true);
+      setView("list");
     }
     window.history.replaceState(null, "", window.location.pathname);
   }, [brews]);
+
+  const startBrewNow = () => {
+    setPendingRecipe(null);
+    setView("setup");
+  };
 
   const openAdd = () => {
     setEditing(null);
@@ -113,85 +179,167 @@ export default function BrewPage() {
     setSheetOpen(true);
   };
 
-  // Detail saved → move to the taste step.
+  // "Log past brew" step 1 → then taste.
   const handleSave = (entry: BrewEntry) => {
     if (editing) updateEntry(entry);
     else addEntry(entry);
     setSheetOpen(false);
     setEditing(null);
     setTasting(entry);
+    setTasteMode("update");
     setTasteOpen(true);
   };
 
   const handleSaveTaste = (entry: BrewEntry) => {
-    updateEntry(entry);
+    if (tasteMode === "create") {
+      addEntry(entry);
+      resetBrew();
+    } else {
+      updateEntry(entry);
+      closeTaste();
+    }
+  };
+
+  const handleSkipTaste = () => {
+    if (tasteMode === "create") {
+      if (tasting) addEntry(tasting);
+      resetBrew();
+    } else {
+      closeTaste();
+    }
+  };
+
+  const closeTaste = () => {
     setTasteOpen(false);
     setTasting(null);
   };
 
-  const handleSkipTaste = () => {
-    setTasteOpen(false);
-    setTasting(null);
+  // Brew-now flow: timer finished → done.
+  const handleTimerFinish = (seconds: number) => {
+    setElapsed(seconds);
+    setView("done");
+  };
+
+  const rateIt = () => {
+    if (!pending) return;
+    setTasting(buildBase(pending, elapsed));
+    setTasteMode("create");
+    setTasteOpen(true);
+  };
+
+  const logWithoutTasting = () => {
+    if (!pending) return;
+    addEntry(buildBase(pending, elapsed));
+    resetBrew();
+  };
+
+  const resetBrew = () => {
+    setView("list");
+    setPending(null);
+    setPendingRecipe(null);
+    setElapsed(0);
+    closeTaste();
   };
 
   return (
     <main className="mx-auto max-w-md space-y-5 px-4 py-6 pb-12">
-      <AppHeader
-        title="Brew"
-        subtitle="Your brewing history"
-        action={
-          <button
-            type="button"
-            onClick={openAdd}
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-xl bg-accent px-3 py-2 text-xs font-semibold text-on-accent transition-colors hover:bg-accent-strong"
-          >
-            <Icon name="plus" size={14} />
-            Log brew
-          </button>
-        }
-      />
+      {view === "list" && (
+        <>
+          <AppHeader title="Brew" subtitle="Your brewing history" />
 
-      {brews.length > 0 && (
-        <div className="grid grid-cols-3 gap-2 text-center">
-          <Stat label="Brews" value={String(brews.length)} />
-          <Stat label="Methods" value={String(methods)} />
-          <Stat
-            label="Avg rating"
-            value={avgRating !== null ? avgRating.toFixed(1) : "—"}
-          />
-        </div>
+          {/* Start / log */}
+          <section className="space-y-2 rounded-3xl border border-line bg-surface p-4">
+            <p className="text-xs text-ink-subtle">
+              Brew with the timer &amp; taste it right after — or log a past cup.
+            </p>
+            <button
+              type="button"
+              onClick={startBrewNow}
+              className="w-full cursor-pointer rounded-2xl bg-accent py-3.5 text-base font-semibold text-on-accent transition-colors hover:bg-accent-strong"
+            >
+              Start a brew →
+            </button>
+            <button
+              type="button"
+              onClick={openAdd}
+              className="w-full cursor-pointer rounded-2xl border border-line py-3 text-sm font-semibold text-ink-muted transition-colors hover:bg-accent-soft hover:text-accent"
+            >
+              Log past brew
+            </button>
+          </section>
+
+          {brews.length > 0 && (
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <Stat label="Brews" value={String(brews.length)} />
+              <Stat label="Methods" value={String(methods)} />
+              <Stat
+                label="Avg rating"
+                value={avgRating !== null ? avgRating.toFixed(1) : "—"}
+              />
+            </div>
+          )}
+
+          {brews.length === 0 ? (
+            <div className="rounded-3xl border border-dashed border-line px-5 py-10 text-center">
+              <Icon name="brew" size={32} className="mx-auto text-accent" />
+              <p className="mt-3 text-sm font-semibold text-ink">
+                No brews yet.
+              </p>
+              <p className="mt-1 text-xs text-ink-subtle">
+                Start a brew to run the timer, then rate how it tasted.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {brews.map((brew) => (
+                <EntryCard
+                  key={brew.id}
+                  entry={brew}
+                  onOpen={() => openEdit(brew)}
+                />
+              ))}
+            </div>
+          )}
+        </>
       )}
 
-      {brews.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-line px-5 py-12 text-center">
-          <Icon name="brew" size={32} className="mx-auto text-accent" />
-          <p className="mt-3 text-sm font-semibold text-ink">
-            No brews logged yet.
-          </p>
-          <p className="mt-1 text-xs text-ink-subtle">
-            Pick a bean and a recipe, then rate how it tasted.
-          </p>
-          <button
-            type="button"
-            onClick={openAdd}
-            className="mt-4 cursor-pointer rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-strong"
-          >
-            Log your first brew
-          </button>
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {brews.map((brew) => (
-            <EntryCard
-              key={brew.id}
-              entry={brew}
-              onOpen={() => openEdit(brew)}
-            />
-          ))}
-        </div>
+      {view === "setup" && (
+        <BrewSetupView
+          key={pendingRecipe?.id ?? "fresh"}
+          beans={beans}
+          entries={entries}
+          builtins={builtins}
+          savedRecipes={userRecipes}
+          initialRecipeId={pendingRecipe?.id}
+          initialWeight={pendingRecipe?.coffeeWeight}
+          onCancel={resetBrew}
+          onStart={(next) => {
+            setPending(next);
+            setElapsed(0);
+            setView("timer");
+          }}
+        />
       )}
 
-      {/* Step 1 — brew details */}
+      {view === "timer" && pending && (
+        <TimerView
+          pending={pending}
+          onCancel={resetBrew}
+          onFinish={handleTimerFinish}
+        />
+      )}
+
+      {view === "done" && pending && (
+        <DoneView
+          pending={pending}
+          elapsed={elapsed}
+          onRate={rateIt}
+          onLog={logWithoutTasting}
+          onBack={resetBrew}
+        />
+      )}
+
+      {/* Log past brew — details */}
       <BottomSheet
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
@@ -202,7 +350,7 @@ export default function BrewPage() {
           key={editing?.id ?? "new"}
           initial={editing}
           beans={beans}
-          recipes={recipes}
+          recipes={[...builtins, ...userRecipes]}
           entries={entries}
           onSave={handleSave}
           onDelete={
@@ -217,7 +365,7 @@ export default function BrewPage() {
         />
       </BottomSheet>
 
-      {/* Step 2 — taste review */}
+      {/* Taste review (shared by both flows) */}
       <BottomSheet
         open={tasteOpen}
         onClose={handleSkipTaste}
@@ -234,8 +382,424 @@ export default function BrewPage() {
         )}
       </BottomSheet>
 
-      <AppFooter />
+      {view === "list" && <AppFooter />}
     </main>
+  );
+}
+
+function BrewSetupView({
+  beans,
+  entries,
+  builtins,
+  savedRecipes,
+  initialRecipeId,
+  initialWeight,
+  onCancel,
+  onStart,
+}: {
+  beans: BeanEntry[];
+  entries: Parameters<typeof remainingGrams>[0];
+  builtins: SavedRecipe[];
+  savedRecipes: SavedRecipe[];
+  initialRecipeId?: string;
+  initialWeight?: number;
+  onCancel: () => void;
+  onStart: (pending: PendingBrew) => void;
+}) {
+  const [method, setMethod] = useState<BrewMethod>("Pour-over");
+  const [beanId, setBeanId] = useState("");
+  const [recipeId, setRecipeId] = useState<string>(initialRecipeId ?? "standard");
+  const [dose, setDose] = useState(initialWeight ?? 15);
+  const [yieldMl, setYieldMl] = useState(36);
+  const [waterMl, setWaterMl] = useState(240);
+  const [grindSize, setGrindSize] = useState<string>("Medium");
+  const [pressureBar, setPressureBar] = useState(9);
+
+  const isPour = method === "Pour-over";
+  const isEspresso = method === "Espresso";
+
+  const selectedRecipe =
+    recipeId !== "standard"
+      ? [...builtins, ...savedRecipes].find((r) => r.id === recipeId)
+      : null;
+
+  const plan =
+    isPour && dose > 0
+      ? recipeId === "standard"
+        ? planStandardV60(dose)
+        : selectedRecipe
+          ? planFromRecipe(selectedRecipe, dose)
+          : null
+      : null;
+
+  const remainingAfter = beanId
+    ? Math.max(0, remainingGrams(entries, beanId) - dose)
+    : null;
+
+  const start = () => {
+    if (isPour) {
+      if (!plan) return;
+      onStart({
+        method,
+        beanId: beanId || undefined,
+        recipeId: selectedRecipe?.id,
+        recipeName:
+          recipeId === "standard" ? "Standard V60" : selectedRecipe?.name,
+        doseGrams: plan.coffeeWeight,
+        waterMl: plan.totalWater,
+        ratio: plan.ratio,
+        grindSize: plan.grindSize,
+        steps: plan.steps,
+        totalSeconds: plan.totalSeconds,
+      });
+    } else if (isEspresso) {
+      onStart({
+        method,
+        beanId: beanId || undefined,
+        doseGrams: dose,
+        yieldMl,
+        ratio:
+          dose > 0 && yieldMl > 0
+            ? Number((yieldMl / dose).toFixed(1))
+            : undefined,
+        grindSize,
+        pressureBar,
+      });
+    } else {
+      onStart({
+        method,
+        beanId: beanId || undefined,
+        doseGrams: dose,
+        waterMl,
+        grindSize,
+      });
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="font-display text-xl font-bold text-ink">Brew setup</h1>
+          <p className="text-xs text-ink-subtle">Pick your method and recipe.</p>
+        </div>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="cursor-pointer rounded-xl border border-line px-3 py-2 text-xs font-medium text-ink-muted transition-colors hover:bg-accent-soft hover:text-accent"
+        >
+          Cancel
+        </button>
+      </div>
+
+      {/* Method */}
+      <div>
+        <label className={labelClass}>Method</label>
+        <div className="grid grid-cols-3 gap-2">
+          {BREW_METHODS.map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => setMethod(m)}
+              aria-pressed={method === m}
+              className={`cursor-pointer rounded-xl border px-2 py-2.5 text-xs font-semibold transition-colors ${
+                method === m
+                  ? "border-accent bg-accent text-on-accent"
+                  : "border-line bg-surface text-ink-muted hover:border-accent hover:text-accent"
+              }`}
+            >
+              {m}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Note for non-pour-over methods */}
+      {!isPour && (
+        <div className="rounded-2xl border border-line bg-accent-soft p-3.5 text-xs leading-relaxed text-ink-muted">
+          <p className="font-semibold text-ink">{method} is log-only for now</p>
+          <p className="mt-0.5">
+            No guided recipe or step timer yet — just time it with the stopwatch
+            and rate it after.
+          </p>
+        </div>
+      )}
+
+      {/* Bean */}
+      <div>
+        <label className={labelClass}>Bean</label>
+        <select
+          value={beanId}
+          onChange={(e) => setBeanId(e.target.value)}
+          className={selectClass}
+        >
+          <option value="">No specific bean</option>
+          {beans.map((bean) => (
+            <option key={bean.id} value={bean.id}>
+              {bean.name} — {remainingGrams(entries, bean.id)}g left
+            </option>
+          ))}
+        </select>
+        {remainingAfter !== null && (
+          <p className="mt-1.5 text-[11px] text-ink-subtle">
+            Remaining after this brew: ~{remainingAfter}g
+          </p>
+        )}
+      </div>
+
+      {isPour && (
+        <>
+          {/* Recipe */}
+          <div>
+            <label className={labelClass}>Recipe</label>
+            <select
+              value={recipeId}
+              onChange={(e) => setRecipeId(e.target.value)}
+              className={selectClass}
+            >
+              <option value="standard">Standard V60 (1:15)</option>
+              {builtins.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+              {savedRecipes.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Coffee weight */}
+          <div>
+            <label className={labelClass}>Coffee weight</label>
+            <div className="relative">
+              <NumericInput
+                value={dose}
+                onChange={setDose}
+                min={1}
+                ariaLabel="Coffee weight"
+                className={`${inputClass} pr-10`}
+              />
+              <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-sm text-ink-muted">
+                g
+              </span>
+            </div>
+          </div>
+
+          {/* Plan preview */}
+          {plan && (
+            <div className="space-y-2.5 rounded-2xl border border-line bg-surface p-4">
+              <div className="flex flex-wrap gap-1.5">
+                <Chip>{plan.grindSize}</Chip>
+                <Chip>1:{plan.ratio}</Chip>
+                <Chip>{plan.temperature}°C</Chip>
+                <Chip>{plan.totalWater}ml</Chip>
+                <Chip>{plan.steps.length} steps</Chip>
+              </div>
+              <div className="space-y-1 border-t border-line-soft pt-2 text-sm">
+                {plan.steps.map((step, i) => (
+                  <div key={`${step.name}-${i}`} className="flex items-center justify-between">
+                    <span className="truncate text-ink-muted">{step.name}</span>
+                    <span className="flex-shrink-0 font-medium tabular-nums text-ink">
+                      {step.waterAmount}ml{" "}
+                      <span className="text-xs font-normal text-ink-subtle">
+                        {step.startSeconds}–{step.endSeconds}s
+                      </span>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      {isEspresso && (
+        <>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Dose" unit="g" value={dose} onChange={setDose} />
+            <Field label="Yield out" unit="ml" value={yieldMl} onChange={setYieldMl} />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={labelClass}>Grind</label>
+              <select
+                value={grindSize}
+                onChange={(e) => setGrindSize(e.target.value)}
+                className={selectClass}
+              >
+                {GRIND_SIZES.map((g) => (
+                  <option key={g} value={g}>
+                    {g}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <Field
+              label="Pressure (bar)"
+              unit=""
+              value={pressureBar}
+              onChange={setPressureBar}
+            />
+          </div>
+        </>
+      )}
+
+      {!isPour && !isEspresso && (
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Dose" unit="g" value={dose} onChange={setDose} />
+          <Field label="Water" unit="ml" value={waterMl} onChange={setWaterMl} />
+        </div>
+      )}
+
+      <button
+        type="button"
+        onClick={start}
+        disabled={isPour && !plan}
+        className="w-full cursor-pointer rounded-2xl bg-accent py-4 text-base font-semibold text-on-accent transition-colors hover:bg-accent-strong disabled:opacity-40"
+      >
+        {isPour ? "Start brewing →" : isEspresso ? "Start shot →" : "Start →"}
+      </button>
+    </div>
+  );
+}
+
+function Field({
+  label,
+  unit,
+  value,
+  onChange,
+}: {
+  label: string;
+  unit: string;
+  value: number;
+  onChange: (v: number) => void;
+}) {
+  return (
+    <div>
+      <label className={labelClass}>{label}</label>
+      <div className="relative">
+        <NumericInput
+          value={value}
+          onChange={onChange}
+          min={0}
+          ariaLabel={label}
+          className={`${inputClass} pr-10`}
+        />
+        {unit && (
+          <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-sm text-ink-muted">
+            {unit}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Chip({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="rounded-full border border-line-soft bg-accent-soft px-2.5 py-0.5 text-xs text-accent">
+      {children}
+    </span>
+  );
+}
+
+function TimerView({
+  pending,
+  onCancel,
+  onFinish,
+}: {
+  pending: PendingBrew;
+  onCancel: () => void;
+  onFinish: (seconds: number) => void;
+}) {
+  const isStepTimer =
+    pending.method === "Pour-over" && pending.steps && pending.steps.length > 0;
+
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="font-display text-xl font-bold text-ink">Brewing…</h1>
+          <p className="text-xs text-ink-subtle">
+            {pending.recipeName ?? pending.method} · {pending.doseGrams}g
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="cursor-pointer rounded-xl border border-line px-3 py-2 text-xs font-medium text-ink-muted transition-colors hover:bg-accent-soft hover:text-accent"
+        >
+          Cancel
+        </button>
+      </div>
+
+      {isStepTimer ? (
+        <BrewTimer
+          steps={pending.steps!}
+          totalSeconds={pending.totalSeconds ?? 150}
+          onComplete={() => onFinish(pending.totalSeconds ?? 150)}
+        />
+      ) : (
+        <Stopwatch
+          onFinish={onFinish}
+          targetSeconds={pending.method === "Espresso" ? 28 : undefined}
+        />
+      )}
+    </div>
+  );
+}
+
+function DoneView({
+  pending,
+  elapsed,
+  onRate,
+  onLog,
+  onBack,
+}: {
+  pending: PendingBrew;
+  elapsed: number;
+  onRate: () => void;
+  onLog: () => void;
+  onBack: () => void;
+}) {
+  return (
+    <div className="space-y-5 text-center">
+      <div className="rounded-3xl border border-line bg-surface p-8">
+        <p className="text-4xl">🎉</p>
+        <h1 className="mt-3 font-display text-xl font-bold text-ink">
+          Brew complete
+        </h1>
+        <p className="mt-1 text-sm text-ink-muted">
+          {pending.recipeName ?? pending.method} · {pending.doseGrams}g
+          {elapsed > 0 ? ` · ${formatSeconds(elapsed)}` : ""}
+        </p>
+      </div>
+
+      <button
+        type="button"
+        onClick={onRate}
+        className="w-full cursor-pointer rounded-2xl bg-accent py-4 text-base font-semibold text-on-accent transition-colors hover:bg-accent-strong"
+      >
+        How did it taste? →
+      </button>
+      <button
+        type="button"
+        onClick={onLog}
+        className="w-full cursor-pointer rounded-2xl border border-line py-3 text-sm font-semibold text-ink-muted transition-colors hover:bg-accent-soft hover:text-accent"
+      >
+        Save without tasting
+      </button>
+      <button
+        type="button"
+        onClick={onBack}
+        className="cursor-pointer text-xs text-ink-subtle underline-offset-2 hover:text-ink hover:underline"
+      >
+        Discard
+      </button>
+    </div>
   );
 }
 
@@ -308,7 +872,6 @@ function BrewSessionForm({
       timeSeconds: timeSeconds > 0 ? timeSeconds : undefined,
       grindSize,
       ...(isEspresso ? { pressureBar } : {}),
-      // Taste is filled in step 2; preserve it when editing details.
       flavorTags: initial?.flavorTags ?? [],
       acidity: initial?.acidity,
       sweetness: initial?.sweetness,
@@ -327,7 +890,6 @@ function BrewSessionForm({
         submit();
       }}
     >
-      {/* Method */}
       <div>
         <label className={labelClass}>Method</label>
         <div className="grid grid-cols-3 gap-2">
@@ -349,7 +911,6 @@ function BrewSessionForm({
         </div>
       </div>
 
-      {/* Bean */}
       <div>
         <label className={labelClass}>Bean</label>
         <select
@@ -371,7 +932,6 @@ function BrewSessionForm({
         )}
       </div>
 
-      {/* Recipe */}
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className={labelClass}>Recipe</label>
@@ -405,7 +965,6 @@ function BrewSessionForm({
         </div>
       </div>
 
-      {/* Dose + water/yield */}
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className={labelClass}>Dose</label>
@@ -473,7 +1032,6 @@ function BrewSessionForm({
         </p>
       )}
 
-      {/* Time + grind */}
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className={labelClass}>Time</label>
@@ -525,7 +1083,6 @@ function BrewSessionForm({
         </div>
       )}
 
-      {/* Date */}
       <div>
         <label className={labelClass}>Date</label>
         <input
@@ -546,7 +1103,11 @@ function BrewSessionForm({
   );
 }
 
-const TASTE_AXES: { key: "acidity" | "sweetness" | "body"; label: string; hint: string }[] = [
+const TASTE_AXES: {
+  key: "acidity" | "sweetness" | "body";
+  label: string;
+  hint: string;
+}[] = [
   { key: "acidity", label: "Acidity", hint: "brightness" },
   { key: "sweetness", label: "Sweetness", hint: "sugar & honey" },
   { key: "body", label: "Body", hint: "mouthfeel" },
@@ -569,12 +1130,15 @@ function TasteForm({
   const [notes, setNotes] = useState(brew.notes ?? "");
 
   const scales = { acidity, sweetness, body };
-  const values = {
-    acidity: acidity || undefined,
-    sweetness: sweetness || undefined,
-    body: body || undefined,
-  };
-  const recommendation = useMemo(() => recommendTaste(values), [acidity, sweetness, body]);
+  const recommendation = useMemo(
+    () =>
+      recommendTaste({
+        acidity: acidity || undefined,
+        sweetness: sweetness || undefined,
+        body: body || undefined,
+      }),
+    [acidity, sweetness, body]
+  );
 
   const toggleFlavor = (tag: string) => {
     setFlavorTags((current) =>
@@ -604,7 +1168,6 @@ function TasteForm({
         submit();
       }}
     >
-      {/* Acidity / Sweetness / Body */}
       <div className="space-y-4">
         {TASTE_AXES.map((axis) => (
           <div key={axis.key}>
@@ -641,7 +1204,6 @@ function TasteForm({
         ))}
       </div>
 
-      {/* Flavor tags */}
       <div>
         <label className={labelClass}>Flavors</label>
         <div className="space-y-2.5">
@@ -666,13 +1228,11 @@ function TasteForm({
         </div>
       </div>
 
-      {/* Rating */}
       <div>
         <label className={labelClass}>Rating</label>
         <Stars value={rating} onChange={setRating} size={20} />
       </div>
 
-      {/* Notes */}
       <div>
         <label className={labelClass}>Notes</label>
         <textarea
@@ -684,7 +1244,6 @@ function TasteForm({
         />
       </div>
 
-      {/* Recommendation */}
       <div className="rounded-2xl border border-line bg-highlight-soft/60 p-3.5">
         <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-ink-muted">
           <Icon name="wrap" size={14} className="text-accent" />

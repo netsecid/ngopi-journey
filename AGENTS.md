@@ -65,11 +65,18 @@ lives on-device in IndexedDB.
 - `BrewEntry.method` is method-agnostic. Pour-over = guided calculator in
   Recipes; espresso/moka/etc. are recording-only (method-specific fields like
   `yieldMl`/`pressureBar`).
-- Brew logging is **two steps**: the detail sheet (method/bean/recipe/amounts),
-  then a **taste review** sheet (acidity/sweetness/body 1–5, flavor tags,
-  rating, notes). Taste is stored as optional `acidity`/`sweetness`/`body` on
-  the entry (`intensity` was removed). The suggestion card uses
-  `recommendTaste` in `lib/data/selectors.ts`.
+- **Brew** (`app/brew/page.tsx`) is the experience: *Start a brew* → setup
+  (method + recipe + amounts) → timer (pour-over `BrewTimer`, others
+  `Stopwatch`) → done → taste review, OR *Log past brew* (detail sheet → taste).
+  The taste review stores optional `acidity`/`sweetness`/`body` (1–5) +
+  `flavorTags`/`rating`/`notes`; the suggestion card uses `recommendTaste`
+  in `lib/data/selectors.ts`. `BrewTimer` accepts an `onComplete` callback.
+- **Recipes** (`app/recipes/page.tsx`) is a library: built-ins + saved, create
+  via `app/recipes/new/page.tsx`, load/start a brew via the `ngopi_pending_load`
+  handoff into `/brew`. `lib/calculations.ts` has `planStandardV60` and
+  `planFromRecipe` to resolve a recipe into timer steps. Built-ins can be hidden
+  via `settings.hiddenBuiltinRecipeIds` and restored in one tap; the old
+  `/recipes/calculator` route now redirects to `/brew`.
 - Remaining bean grams = `bean.grams − sum(brew.doseGrams where beanId matches)`.
 - Budget thresholds default to `[75, 90, 100]`; nudges appear on Home/Budget when
   `pct >= threshold`. Notifications fire once per threshold per period.

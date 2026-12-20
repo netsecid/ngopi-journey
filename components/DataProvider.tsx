@@ -45,6 +45,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   currency: "IDR",
   lastBackupAt: null,
   browserNotifications: false,
+  hiddenBuiltinRecipeIds: [],
 };
 
 interface DataContextValue {

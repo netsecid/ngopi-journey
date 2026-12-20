@@ -113,6 +113,8 @@ export interface AppSettings {
   lastBackupAt?: string | null;
   /** Whether the user opted into browser notifications for budget thresholds. */
   browserNotifications?: boolean;
+  /** Built-in recipe ids the user has hidden (restorable in Recipes). */
+  hiddenBuiltinRecipeIds?: string[];
 }
 
 export const CURRENCIES: readonly { code: string; label: string }[] = [

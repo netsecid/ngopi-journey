@@ -2,9 +2,12 @@ import {
   BrewInput,
   BrewResult,
   BrewStep,
+  BrewMode,
   ExperimentalInput,
   ExperimentalStep,
+  GrindSize,
   ProcessType,
+  SavedRecipe,
 } from "@/lib/types";
 import { COFFEE_PROCESSES } from "@/constants/coffeeData";
 
@@ -170,6 +173,97 @@ export function buildExperimentalFromRecipe(
       id: crypto.randomUUID(),
       waterAmount: Math.round(s.waterAmount * scaleFactor),
     })),
+  };
+}
+
+/** A resolved brew plan: the steps a timer runs plus the brew's key numbers. */
+export interface BrewPlan {
+  steps: BrewStep[];
+  totalSeconds: number;
+  totalWater: number;
+  temperature: number;
+  ratio: number;
+  grindSize: GrindSize;
+  processType: ProcessType;
+  brewMode: BrewMode;
+  iceWeight: number;
+  coffeeWeight: number;
+}
+
+/** Standard V60 (1:15) used as the "no recipe" default in the brew flow. */
+export function planStandardV60(coffeeWeight: number): BrewPlan {
+  const input: BrewInput = {
+    coffeeWeight,
+    ratio: 15,
+    grindSize: "Medium",
+    brewMode: "hot",
+    iceWeight: 60,
+    processType: "Washed",
+  };
+  const result = calculateBrew(input);
+  return {
+    steps: getBrewSteps(result),
+    totalSeconds: 150,
+    totalWater: result.totalWater,
+    temperature: result.recommendedTemp,
+    ratio: 15,
+    grindSize: "Medium",
+    processType: "Washed",
+    brewMode: "hot",
+    iceWeight: 60,
+    coffeeWeight,
+  };
+}
+
+/**
+ * Build a runnable plan from a saved or built-in recipe, scaling step water
+ * amounts (and total water) to the requested coffee weight.
+ */
+export function planFromRecipe(
+  recipe: SavedRecipe,
+  coffeeWeight: number
+): BrewPlan {
+  const weight = coffeeWeight > 0 ? coffeeWeight : recipe.coffeeWeight || 15;
+
+  if (recipe.steps || recipe.customSteps) {
+    const exp = buildExperimentalFromRecipe(
+      { ...recipe, steps: recipe.steps ?? recipe.customSteps! },
+      weight
+    );
+    return {
+      steps: getExperimentalSteps(exp),
+      totalSeconds: getTotalSeconds(exp.steps),
+      totalWater: exp.totalWater,
+      temperature: exp.temperature,
+      ratio: Math.round(exp.totalWater / exp.coffeeWeight),
+      grindSize: exp.grindSize,
+      processType: exp.processType,
+      brewMode: exp.brewMode,
+      iceWeight: exp.iceWeight,
+      coffeeWeight: exp.coffeeWeight,
+    };
+  }
+
+  const input: BrewInput = {
+    coffeeWeight: weight,
+    ratio: recipe.ratio,
+    grindSize: recipe.grindSize,
+    brewMode: recipe.brewMode,
+    iceWeight: recipe.iceWeight ?? 60,
+    processType: recipe.processType,
+  };
+  const result = calculateBrew(input);
+  return {
+    steps: getBrewSteps(result),
+    totalSeconds: 150,
+    totalWater: result.totalWater,
+    temperature: result.recommendedTemp,
+    ratio: recipe.ratio,
+    grindSize: recipe.grindSize,
+    processType: recipe.processType,
+    brewMode: recipe.brewMode,
+    iceWeight: recipe.iceWeight ?? 60,
+    coffeeWeight: weight,
   };
 }
 

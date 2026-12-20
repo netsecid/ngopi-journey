@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import AppHeader from "@/components/AppHeader";
 import AppFooter from "@/components/AppFooter";
 import { useData } from "@/components/DataProvider";
-import DripperMark from "@/components/DripperMark";
 import Icon from "@/components/Icon";
 import RecipeCard from "@/components/RecipeCard";
 import ShareRecipeModal from "@/components/ShareRecipeModal";
@@ -19,19 +18,31 @@ import {
 import { BUILTIN_RECIPES } from "@/lib/builtinRecipes";
 
 export default function RecipesPage() {
-  const { recipes, addRecipe, deleteRecipe } = useData();
+  const { recipes, settings, updateSettings, addRecipe, deleteRecipe } =
+    useData();
   const [importStatus, setImportStatus] = useState<string | null>(null);
   const [shareRecipe, setShareRecipe] = useState<SavedRecipe | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
 
-  const handleDelete = (id: string) => {
-    deleteRecipe(id);
-  };
+  const hiddenBuiltins = settings.hiddenBuiltinRecipeIds ?? [];
+  const builtins = BUILTIN_RECIPES.filter((r) => !hiddenBuiltins.includes(r.id));
+
+  const handleDelete = (id: string) => deleteRecipe(id);
 
   const handleLoad = (recipe: SavedRecipe) => {
     setPendingLoad(recipe);
-    router.push("/recipes/calculator");
+    router.push("/brew");
+  };
+
+  const handleHideBuiltin = (id: string) => {
+    updateSettings({
+      hiddenBuiltinRecipeIds: [...new Set([...hiddenBuiltins, id])],
+    });
+  };
+
+  const handleRestoreBuiltins = () => {
+    updateSettings({ hiddenBuiltinRecipeIds: [] });
   };
 
   const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -67,20 +78,29 @@ export default function RecipesPage() {
         title="Recipes"
         subtitle="Brew profiles & featured methods"
         backHref="/"
+        action={
+          <Link
+            href="/recipes/new"
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-xl bg-accent px-3 py-2 text-xs font-semibold text-on-accent transition-colors hover:bg-accent-strong"
+          >
+            <Icon name="plus" size={14} />
+            New recipe
+          </Link>
+        }
       />
 
-      {/* Calculator entry */}
+      {/* New recipe card */}
       <Link
-        href="/recipes/calculator"
+        href="/recipes/new"
         className="flex items-center gap-3 rounded-3xl border border-line bg-surface p-4 transition-colors hover:border-accent/40 hover:bg-accent-soft"
       >
-        <DripperMark className="h-10 w-10 shrink-0" />
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+          <Icon name="plus" size={20} />
+        </span>
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-ink">
-            V60 Calculator & Timer
-          </p>
+          <p className="text-sm font-semibold text-ink">Create a recipe</p>
           <p className="text-xs text-ink-subtle">
-            seduh manual — calculate a brew and run the step-by-step timer
+            Standard pour-over or your own step-by-step method
           </p>
         </div>
         <Icon name="chevron-right" size={18} className="shrink-0 text-accent" />
@@ -88,24 +108,54 @@ export default function RecipesPage() {
 
       {/* ── Featured Methods ── */}
       <section className="space-y-3">
-        <div className="flex items-center gap-2">
-          <h2 className="font-display text-sm font-semibold text-ink">
-            Featured Methods
-          </h2>
-          <span className="rounded-full border border-line-soft bg-accent-soft px-2 py-0.5 text-xs text-ink-subtle">
-            {BUILTIN_RECIPES.length} recipes
-          </span>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <h2 className="font-display text-sm font-semibold text-ink">
+              Featured Methods
+            </h2>
+            <span className="rounded-full border border-line-soft bg-accent-soft px-2 py-0.5 text-xs text-ink-subtle">
+              {builtins.length}
+            </span>
+          </div>
+          {hiddenBuiltins.length > 0 && (
+            <button
+              type="button"
+              onClick={handleRestoreBuiltins}
+              className="cursor-pointer rounded-lg border border-line px-2.5 py-1.5 text-xs font-medium text-ink-muted transition-colors hover:bg-accent-soft hover:text-accent"
+            >
+              Restore built-in recipes
+            </button>
+          )}
         </div>
         <p className="-mt-1 text-xs leading-relaxed text-ink-subtle">
-          Curated recipes with real step-by-step timing. Loading one opens it in
-          Experimental Mode with the correct steps pre-filled. Tap{" "}
-          <span className="font-semibold">i</span> to read method notes.
+          Curated recipes with real step-by-step timing. Loading one starts a
+          brew with the steps pre-filled. Tap <span className="font-semibold">i</span>{" "}
+          to read method notes, or <span className="font-semibold">Hide</span>{" "}
+          one that doesn&apos;t suit your taste.
         </p>
-        <div className="space-y-3">
-          {BUILTIN_RECIPES.map((recipe) => (
-            <RecipeCard key={recipe.id} recipe={recipe} onLoad={handleLoad} />
-          ))}
-        </div>
+        {builtins.length > 0 ? (
+          <div className="space-y-3">
+            {builtins.map((recipe) => (
+              <RecipeCard
+                key={recipe.id}
+                recipe={recipe}
+                onLoad={handleLoad}
+                onHide={handleHideBuiltin}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="rounded-2xl border border-dashed border-line px-5 py-8 text-center">
+            <p className="text-sm text-ink-muted">All built-in recipes are hidden.</p>
+            <button
+              type="button"
+              onClick={handleRestoreBuiltins}
+              className="mt-3 cursor-pointer rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-strong"
+            >
+              Restore built-in recipes
+            </button>
+          </div>
+        )}
       </section>
 
       <hr className="border-line-soft" />
@@ -172,13 +222,13 @@ export default function RecipesPage() {
               No recipes saved yet.
             </p>
             <p className="mt-1 text-sm text-ink-subtle">
-              Brew something in the calculator, then save it.
+              Create your own brew profile, then start a brew from it.
             </p>
             <Link
-              href="/recipes/calculator"
+              href="/recipes/new"
               className="mt-5 inline-block rounded-xl bg-accent px-5 py-2.5 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-strong"
             >
-              Open the calculator →
+              Create a recipe →
             </Link>
           </div>
         ) : (
