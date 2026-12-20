@@ -29,10 +29,9 @@ gear, a coffee budget, and a monthly/yearly **Wrap**.
 
 - Persistence, unified recipe storage, backup/import, share cards, budget
   reminders, and weekly-goal Wrap support are implemented.
-- Still pending for shipping: copy the PWA PNG icons from seduhmanual
-  (`public/icons/*`, `app/apple-icon.png`, `app/favicon.ico`). `app/icon.svg`
-  exists and is in the manifest; without the PNGs browser install prompts may
-  not appear.
+- PWA icons are included: `public/icons/icon-192.png`, `icon-512.png`,
+  `icon-maskable-512.png`, `app/apple-icon.png`, `app/favicon.ico`, and
+  `app/icon.svg` — all derived from the ngopi cup mark.
 - Known limit: browser notification permission must be granted by the user;
   alerts only fire while the app is open (true push needs a backend).
 

@@ -75,8 +75,7 @@ lives on-device in IndexedDB.
   `var(--success)` ok).
 - Import alias `@/*` maps to repo root. Layout mobile-first (`max-w-md`).
 - `navigator.storage.persist()` requested best-effort on load.
-- PWA PNG icons (`public/icons/*`, `app/apple-icon.png`, `app/favicon.ico`) are
-  not in this repo yet — copy from seduhmanual or regenerate before shipping.
-  `app/icon.svg` exists and is in the manifest.
-- Run git/install/deploy in a normal terminal; this repo was authored in a
-  sandbox where shell writes to the workspace were blocked.
+- PWA icons are committed: `public/icons/icon-192.png`, `icon-512.png`,
+  `icon-maskable-512.png`, `app/apple-icon.png`, `app/favicon.ico`, and
+  `app/icon.svg` (all derived from the ngopi cup mark).
+- First-time local run still needs `npm install` (`node_modules` is gitignored).
