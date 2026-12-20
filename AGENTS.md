@@ -43,6 +43,9 @@ lives on-device in IndexedDB.
 - **Footer**: `components/AppFooter.tsx` is shared by every page; the GitHub
   link (`REPO_URL`) points at `netsecid/ngopi-journey` — update it if the repo
   moves.
+- **Analytics**: `app/layout.tsx` renders `<Analytics />` from
+  `@vercel/analytics/next`. Reports anonymous page views on Vercel deployments
+  only; never pass journal/local data to it.
 
 ## Commands
 

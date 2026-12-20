@@ -32,6 +32,9 @@ gear, a coffee budget, and a monthly/yearly **Wrap**.
 - PWA icons are included: `public/icons/icon-192.png`, `icon-512.png`,
   `icon-maskable-512.png`, `app/apple-icon.png`, `app/favicon.ico`, and
   `app/icon.svg` — all derived from the ngopi cup mark.
+- Vercel Web Analytics is wired in (`@vercel/analytics` + `<Analytics />` in
+  the root layout) — anonymous page-view counts only; nothing from your journal
+  leaves the device. Enable it from the Vercel project's **Analytics** tab.
 - Known limit: browser notification permission must be granted by the user;
   alerts only fire while the app is open (true push needs a backend).
 

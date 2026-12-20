@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import Script from "next/script";
+import { Analytics } from "@vercel/analytics/next";
 import { Playfair_Display, DM_Sans } from "next/font/google";
 import "./globals.css";
 import ServiceWorkerRegister from "@/components/ServiceWorkerRegister";
@@ -59,6 +60,8 @@ export default function RootLayout({
           <DataProvider>{children}</DataProvider>
         </ThemeProvider>
         <ServiceWorkerRegister />
+        {/* Vercel Web Analytics — anonymous page-view counts only; no journal data */}
+        <Analytics />
       </body>
     </html>
   );
